@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Trade Journal Pro</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+*{box-sizing:border-box;font-family:Segoe UI;}
+body{background:#0f172a;color:white;margin:0;}
+.light{background:#f3f4f6;color:black;}
+.layout{display:grid;grid-template-columns:220px 1fr;min-height:100vh;}
+.sidebar{background:#020617;padding:20px;border-right:2px solid #334155;}
+.sidebar h2{margin-bottom:20px}
+.menu button{width:100%;margin-bottom:10px;padding:10px;border:none;background:#1e293b;color:white;border-radius:6px;cursor:pointer;}
+.main{padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;}
+button{background:#3b82f6;border:none;padding:10px 16px;border-radius:6px;color:white;cursor:pointer;}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:20px;}
+.card{background:#1e293b;padding:20px;border-radius:10px;}
+.light .card{background:white;}
+input,select,textarea{width:100%;padding:10px;margin-top:8px;margin-bottom:10px;border-radius:6px;border:none;background:#334155;color:white;}
+.light input,.light select,.light textarea{background:#e5e7eb;color:black;}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:20px;}
+.stat{background:#1e293b;padding:15px;border-radius:10px;text-align:center;}
+.light .stat{background:white;}
+table{width:100%;border-collapse:collapse;margin-top:20px;}
+th{text-align:left;padding:10px;background:#1e293b;}
+td{padding:10px;border-bottom:1px solid #334155;}
+.light th{background:#e5e7eb;}
+.deleteBtn{background:none;border:none;font-size:18px;cursor:pointer}
+.editBtn{background:none;border:none;font-size:18px;cursor:pointer}
+.win{color:#22c55e;font-weight:bold}
+.loss{color:#ef4444;font-weight:bold}
+.totalProfit{color:#22c55e;font-weight:bold}
+.totalLoss{color:#ef4444;font-weight:bold}
+.hidden{display:none}
+img.tradeImg{width:60px;border-radius:6px;cursor:pointer;}
+#loginPage{display:flex;align-items:center;justify-content:center;height:100vh;background:#020617;}
+.loginBox{background:#1e293b;padding:40px;border-radius:10px;width:300px;}
+#imgPreviewBox{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);justify-content:center;align-items:center;z-index:9999;}
+#imgPreviewBox img{max-width:90%;max-height:90%;border-radius:10px;}
+</style>
+</head>
+<body>
+
+<div id="loginPage">
+<div class="loginBox">
+<h2>🔐 Login</h2>
+<input id="username" placeholder="Username">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<button onclick="signup()">Sign Up</button>
+<button onclick="resetPassword()">Reset Password</button>
+</div>
+</div>
+
+<div class="layout hidden" id="app">
+<div class="sidebar">
+<h2>📊 Journal</h2>
+<div class="menu">
+<button onclick="showPage('dashboard')">📊 Dashboard</button>
+<button onclick="showPage('trades')">📜 Trade Manager</button>
+<button onclick="logout()">🚪 Logout</button>
+</div>
+</div>
+
+<div class="main">
+<div id="dashboard">
+<header>
+<h1>📊 Dashboard</h1>
+<button onclick="toggleTheme()">🌙 Theme</button>
+</header>
+
+<div class="stats">
+<div class="stat"><h2 id="totalTrades">0</h2><p>📊 Total Trades</p></div>
+<div class="stat"><h2 id="totalPL">0</h2><p>💰 Total P/L</p></div>
+<div class="stat"><h2 id="winRate">0%</h2><p>🏆 Win Rate</p></div>
+<div class="stat"><h2 id="winTrades">0</h2><p>🟢 Wins</p></div>
+<div class="stat"><h2 id="lossTrades">0</h2><p>🔴 Losses</p></div>
+</div>
+
+<div class="card">
+<h3>📈 Account Growth</h3>
+<canvas id="chart"></canvas>
+</div>
+</div>
+
+<div id="trades" class="hidden">
+<div class="grid">
+<div class="card">
+<h3>➕ Add / Edit Trade</h3>
+<select id="type"><option>Buy</option><option>Sell</option></select>
+<input id="pair" placeholder="Pair (ETHUSD)">
+<input id="lot" placeholder="Lot Size">
+<input id="entry" placeholder="Entry Price">
+<input id="exit" placeholder="Exit Price">
+<input id="profit" placeholder="💰 Profit Amount ($)">
+<input id="loss" placeholder="📉 Loss Amount ($)">
+<input id="date" type="date">
+<textarea id="notes" placeholder="Notes"></textarea>
+<input type="file" id="screenshot" accept="image/*">
+<button onclick="saveTrade()">Save Trade</button>
+</div>
+
+<div>
+<div class="card"><h3>📅 Monthly Journal</h3><input type="month" id="monthFilter" onchange="loadTrades()"></div>
+
+<div class="card">
+<h3>📜 Trade History</h3>
+<table>
+<thead>
+<tr>
+<th>Date</th><th>Pair</th><th>Lot</th><th>Type</th><th>Entry</th><th>Exit</th><th>P/L</th><th>📷</th><th>Edit</th><th>Delete</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div id="imgPreviewBox" onclick="closePreview()">
+<img id="imgPreview">
+</div>
+
+<script>
+let db;
+let request=indexedDB.open("TradeSphereDB",1);
+request.onupgradeneeded=function(e){
+    db=e.target.result;
+    db.createObjectStore("screenshots",{keyPath:"id",autoIncrement:true});
+}
+request.onsuccess=function(e){db=e.target.result;}
+
+function signup(){
+let u=username.value,p=password.value;
+if(!u||!p){alert("Enter Username & Password");return;}
+localStorage.setItem("user",u);
+localStorage.setItem("pass",p);
+alert("Account Created");
+}
+function resetPassword(){let newPass=prompt("Enter New Password");if(newPass){localStorage.setItem("pass",newPass);alert("Password Reset Successful");}}
+if(localStorage.getItem("loggedIn")){document.getElementById("loginPage").style.display="none";document.getElementById("app").classList.remove("hidden");}
+function login(){
+let u=username.value,p=password.value;
+let savedUser=localStorage.getItem("user"),savedPass=localStorage.getItem("pass");
+if(u===savedUser && p===savedPass){localStorage.setItem("loggedIn",true);location.reload();}else{alert("Wrong Login");}
+}
+function logout(){localStorage.removeItem("loggedIn");location.reload();}
+let trades=JSON.parse(localStorage.getItem("trades"))||[],chart,editIndex=null;
+function showPage(p){document.getElementById("dashboard").classList.add("hidden");document.getElementById("trades").classList.add("hidden");document.getElementById(p).classList.remove("hidden");}
+
+function saveTrade(){
+let file=document.getElementById("screenshot").files[0];
+if(file){
+let reader=new FileReader();
+reader.onload=function(e){
+let transaction=db.transaction(["screenshots"],"readwrite");
+let store=transaction.objectStore("screenshots");
+let request=store.add({data:e.target.result});
+request.onsuccess=function(){saveTradeData(request.result);}
+};
+reader.readAsDataURL(file);
+}else{saveTradeData(null);}
+}
+
+function saveTradeData(imgId){
+let trade={
+type:type.value,
+pair:pair.value,
+lot:Number(lot.value),
+entry:Number(entry.value),
+exit:Number(exit.value),
+profit:Number(profit.value),
+loss:Number(loss.value),
+date:date.value,
+imgId:imgId
+};
+if(editIndex!==null){trades[editIndex]=trade;editIndex=null;}else{trades.push(trade);}
+localStorage.setItem("trades",JSON.stringify(trades));
+clearForm();
+loadTrades();
+}
+
+function editTrade(i){
+let t=trades[i];
+type.value=t.type;
+pair.value=t.pair;
+lot.value=t.lot;
+entry.value=t.entry;
+exit.value=t.exit;
+profit.value=t.profit;
+loss.value=t.loss;
+date.value=t.date;
+editIndex=i;
+showPage("trades");
+}
+
+function deleteTrade(index){
+trades.splice(index,1);
+localStorage.setItem("trades",JSON.stringify(trades));
+loadTrades();
+}
+
+function clearForm(){
+pair.value="";lot.value="";entry.value="";exit.value="";
+profit.value="";loss.value="";date.value="";notes.value="";
+document.getElementById("screenshot").value="";
+}
+
+function openPreview(src){let box=document.getElementById("imgPreviewBox");let img=document.getElementById("imgPreview");img.src=src;box.style.display="flex";}
+function closePreview(){document.getElementById("imgPreviewBox").style.display="none";}
+
+function loadTrades(){
+let table=document.getElementById("table");table.innerHTML="";
+let month=document.getElementById("monthFilter").value;
+let filtered=month?trades.filter(t=>t.date.startsWith(month)):trades;
+let balance=0,growth=[],wins=0,losses=0,totalPL=0;
+
+filtered.forEach((t,i)=>{
+let pl=t.profit || -t.loss;
+balance+=pl;growth.push(balance);totalPL+=pl;
+if(pl>0){wins++;}else{losses++;}
+let cls=pl>0?"win":"loss";
+
+let imgHtml="";
+if(t.imgId!=null){
+let transaction=db.transaction(["screenshots"],"readonly");
+let store=transaction.objectStore("screenshots");
+let req=store.get(t.imgId);
+req.onsuccess=function(e){openTableImage(e.target.result.data,i);}
+}
+
+table.innerHTML+=`
+<tr id="tradeRow${i}">
+<td>${t.date}</td><td>${t.pair}</td><td>${t.lot}</td><td>${t.type}</td><td>${t.entry}</td><td>${t.exit}</td>
+<td class="${cls}">${pl>0?"+$":"-$"}${Math.abs(pl).toFixed(2)}</td><td id="imgCell${i}"></td>
+<td><button class="editBtn" onclick="editTrade(${i})">✏️</button></td>
+<td><button class="deleteBtn" onclick="deleteTrade(${i})">🗑️</button></td></tr>`;
+});
+
+document.getElementById("totalTrades").innerText=filtered.length;
+let totalElement=document.getElementById("totalPL");
+if(totalPL>=0){totalElement.className="totalProfit";totalElement.innerText="+$"+totalPL.toFixed(2);}else{totalElement.className="totalLoss";totalElement.innerText="-$"+Math.abs(totalPL).toFixed(2);}
+document.getElementById("winTrades").innerText=wins;
+document.getElementById("lossTrades").innerText=losses;
+let winRate=(wins/filtered.length*100)||0;document.getElementById("winRate").innerText=winRate.toFixed(1)+"%";
+drawChart(growth);
+}
+
+function openTableImage(data,i){
+let cell=document.getElementById("imgCell"+i);
+cell.innerHTML=`<img src="${data}" class="tradeImg" onclick="openPreview('${data}')">`;
+}
+
+function drawChart(data){
+if(chart){chart.destroy();}
+chart=new Chart(document.getElementById("chart"),{
+type:"line",
+data:{labels:data.map((_,i)=>i+1),datasets:[{data:data,borderColor:"#22c55e",backgroundColor:"rgba(34,197,94,0.15)",fill:true,tension:0.3}]},
+options:{responsive:true,plugins:{legend:{display:false}}}
+});
+}
+
+function toggleTheme(){document.body.classList.toggle("light");}
+loadTrades();
+</script>
+
+</body>
+</html>
